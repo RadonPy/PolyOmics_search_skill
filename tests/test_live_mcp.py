@@ -107,6 +107,17 @@ def test_discovery_modes(fake_live, available, mode, status, failed):
     assert report["evidence_status"] == status and not session.calls
 
 
+@pytest.mark.parametrize(("available", "mode", "expected"), [
+    (set(), "require", "not_deployed"),
+    ({live.METHODS}, "auto", "partial_deployment"),
+])
+def test_similarity_discovery_fails_when_required_or_partial(fake_live, available, mode, expected):
+    report = {}
+    with pytest.raises(live.CheckFailure, match="[Ss]imilarity tools"):
+        asyncio.run(live.verify_session(FakeSession(available), report, False, "off", mode))
+    assert report["similarity_status"] == expected
+
+
 def test_empty_catalog_checks_search_but_fails_release_gate(fake_live):
     session, report = FakeSession(fault="empty"), {}
     asyncio.run(live.verify_session(session, report, False, "auto"))

@@ -2,7 +2,7 @@
 
 ![PolyOmics Search icon](assets/polyomics-square.png)
 
-PolyOmics is a large-scale public computational polymer property database based primarily on all-atom molecular dynamics (MD). Search and shortlist polymers by simulated properties, class, and structure (SMILES/SMARTS). Estimate experimental properties where a published Sim2Real fit applies, reason about unmeasured targets using simulation-based proxies, and use the evidence to propose candidates and experiments for materials design. Ask application questions in your own language.
+PolyOmics is a large-scale public computational polymer property database based primarily on all-atom molecular dynamics (MD). Search and shortlist polymers by simulated properties, class, exact SMILES/SMARTS substructure, or periodic Morgan similarity. Find structural analogs under property and class constraints and use published Sim2Real evidence to assess estimates, proxies and design decisions. Ask application questions in your own language.
 
 | Distribution | Intended use | Prerequisite |
 |---|---|---|
@@ -14,6 +14,8 @@ PolyOmics is a large-scale public computational polymer property database based 
 [Installation](docs/installation.md) · [MCP compatibility](docs/mcp-compatibility.md) · [Development and tests](docs/developer-testing.md) · [Implementation results](docs/implementation-report.md)
 
 Try “Find candidates for a thermally conductive insulating film and assess the experimental evidence.”
+
+Try “Find polymers similar to PET and show their simulated properties” or “Find cellulose-based polymers with high elastic modulus.” Cellulose uses the `CELL` class where advertised. For CELL analog queries, inspect the live indexed-candidate count and use ordinary class search when the source rows are outside the similarity index. Similarity describes local fingerprint environments and leaves material identity and experimental performance to separate evidence. [Search and class workflow](skills/polyomics-search/references/mcp-workflows.md) · [Similarity and coverage](skills/polyomics-search/references/structural-similarity.md)
 
 An eligible Direct fit yields a newly calculated exploratory point estimate from the public MD value. Indirect fits need their exact published Source-only predictor or a separately verified bridge. Otherwise, the signed association may support proxy screening. The Skill reports applicability, uncertainty, and independent experimental validation status. Private matched measurements, pair identities, and Source outputs remain outside the workflow.
 

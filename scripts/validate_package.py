@@ -13,6 +13,7 @@ import jsonschema
 from PIL import Image, ImageOps
 import yaml
 
+from check_english_text import markdown_links
 from package_releases import (
     AGENT_METADATA, ORIGINAL_ICON, PLUGIN_FIELDS, PLUGIN_ICON, PORTABLE_ZIP, ROOT, SKILL, WORKSPACE_ZIP,
     add_profile_args, entries, expected_bytes, package_payloads, profile_options, workspace_binding,
@@ -111,8 +112,8 @@ def validate_source(schema_dir=None):
     for source in skill_files:
         if source.suffix != ".md":
             continue
-        for relative in re.findall(r"\]\(([^ )]+)\)", expected_bytes(source).decode("utf-8")):
-            target = (source.parent / relative.split("#", 1)[0]).resolve()
+        for _, relative in markdown_links(expected_bytes(source)):
+            target = (source.parent / relative).resolve()
             require(target in skill_files, f"Missing or unbundled Skill reference: {relative}")
 
 

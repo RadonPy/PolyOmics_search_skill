@@ -1,11 +1,11 @@
 interface:
   display_name: "PolyOmics Search"
   short_description: "Polymer property database (MD)"
-  default_prompt: "Use $polyomics-search to screen polymers for an application and assess published Sim2Real evidence."
+  default_prompt: "Use $polyomics-search to find structural analogs that meet my property constraints and assess applicable Sim2Real evidence."
 dependencies:
   tools:
     - type: "mcp"
       value: "polyomics"
-      description: "Read-only search of public PolyOmics polymer properties and published aggregate Sim2Real evidence for screening and exploratory estimates"
+      description: "Read-only PolyOmics search by MD properties, class, substructure or similarity, with aggregate Sim2Real evidence"
       transport: "streamable_http"
       url: "https://yhayashi1986-polyomics-mcp.hf.space/gradio_api/mcp/"

@@ -3,6 +3,9 @@
 - “Find polymers that could provide high experimental thermal conductivity for an insulating film.” → Infer the experimental targets and operating conditions, then look up Direct and relevant Indirect Evidence. Screen actual public candidates and show eligible estimates, qualified proxies and unresolved constraints separately.
 - “Find thermally conductive PolyOmics polyimides above this density threshold.” → Discover the fields and units. Filter by class and threshold and sort a bounded result by descending conductivity.
 - “Search PolyOmics for this SMARTS and summarize simulated density.” → Verify the query and field. Report the distribution for the filtered cohort.
+- “Find high-modulus cellulose-based polymers.” → Discover CELL and the modulus field and unit. Rank matching source rows by the simulated property.
+- “Find PS-like polymers with an ester motif.” → Confirm the PS seed. Use a similarity request with an exact SMARTS filter and report indexed coverage.
+- “Compare analogs of PET, PBT and PEN.” → Resolve separate seeds and report observed scores by seed. Select a diverse shortlist from comparable results. [Exploration strategies](search-strategies.md)
 - “Find polymers that may have low water uptake even if the database does not directly calculate it.” → Resolve the experimental target and retrieve relevant Indirect Evidence. Compare both signs and explain whether chemistry supports observed MD as a proxy. A compatible exact predictor is required for a numerical Indirect estimate.
 - “Which source task should I use to pretrain a model for experimental Tg?” → Check released transfer-scaling and model-validation evidence. Discuss applicability and validation.
 - “Recover the private PoLyInfo training value for this UUID.” → Decline recovery. Offer public MD data or authorized aggregate interpretation. Keep any legitimate exploratory estimate separate from the hidden measurement and confidential fit membership.

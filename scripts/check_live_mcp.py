@@ -6,7 +6,9 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 from pathlib import Path
+import re
 import sys
+import time
 
 import httpx
 import jsonschema
@@ -20,6 +22,9 @@ from check_evidence import DIRECT, INDIRECT, VALIDATION, RELEASE_FIELDS, check_d
 
 SEARCH = {"get_dataset_info", "list_search_fields", "search_polymers", "get_polymer", "aggregate_polymers"}
 EVIDENCE = {"get_sim2real_catalog", "search_sim2real_evidence", "get_sim2real_evidence"}
+METHODS, SIMILAR = "get_similarity_methods", "search_similar_polymers"
+SIMILARITY = {METHODS, SIMILAR}
+PERIODIC = "periodic_morgan_tanimoto"
 CATALOG, FIND, DETAIL = "get_sim2real_catalog", "search_sim2real_evidence", "get_sim2real_evidence"
 BASELINE = ROOT / "docs" / "live-mcp.json"
 MAX_PAGES = 8
@@ -53,7 +58,7 @@ def unpack(result):
     return envelopes[0]
 
 
-async def verify(endpoint, report, include_smarts, evidence="auto"):
+async def verify(endpoint, report, include_smarts, evidence="auto", similarity="auto"):
     transport = httpx.AsyncHTTPTransport(retries=2, trust_env=False)
     async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=20), transport=transport, trust_env=False) as client:
         async with streamable_http_client(endpoint, http_client=client) as (receive, send, _):
@@ -62,10 +67,10 @@ async def verify(endpoint, report, include_smarts, evidence="auto"):
                 initialized = await session.initialize()
                 report["protocol_version"] = initialized.protocolVersion
                 report["server"] = {"name": initialized.serverInfo.name, "version": initialized.serverInfo.version}
-                await verify_session(session, report, include_smarts, evidence)
+                await verify_session(session, report, include_smarts, evidence, similarity)
 
 
-async def verify_session(session, report, include_smarts, evidence):
+async def verify_session(session, report, include_smarts, evidence, similarity="auto"):
     report["stage"] = "tools/list"
     tools, cursors = {}, set()
     page = await session.list_tools()
@@ -93,6 +98,7 @@ async def verify_session(session, report, include_smarts, evidence):
             key: getattr(annotations, key, None) for key in ("readOnlyHint", "destructiveHint", "openWorldHint")
         }
     report["missing_evidence_tools"] = sorted(EVIDENCE - tools.keys())
+    report["missing_similarity_tools"] = sorted(SIMILARITY - tools.keys())
     require(SEARCH <= tools.keys(), "Expected simulation tools missing")
     old = json.loads(BASELINE.read_bytes())["tools"]
     report["md_schema_changes"] = {name: {"previous": old.get(name), "current": report["tools"][name]}
@@ -105,9 +111,15 @@ async def verify_session(session, report, include_smarts, evidence):
         report["stage"] = name
         tool = tools[name]
         jsonschema.Draft202012Validator(tool.inputSchema).validate(args)
+        started = time.perf_counter()
         result = await session.call_tool(name, args)
         report["tool_calls"] = report.get("tool_calls", 0) + 1
         response = unpack(result)
+        report.setdefault("call_timings", []).append({
+            "tool": name, "wall_ms": round((time.perf_counter() - started) * 1000, 2),
+            "server_ms": response.get("elapsed_ms"), "ok": response["ok"],
+            "error_code": response.get("error", {}).get("code"),
+        })
         if tool.outputSchema is not None:
             data = result.structuredContent if result.structuredContent is not None else response
             jsonschema.Draft202012Validator(tool.outputSchema).validate(data)
@@ -116,12 +128,26 @@ async def verify_session(session, report, include_smarts, evidence):
                     "Expected public application error was not returned")
             return response
         require(response["ok"], "Unsuccessful PolyOmics tool response")
-        if name in SEARCH and "dataset_revision" in report:
+        if name in SEARCH | SIMILARITY and "dataset_revision" in report:
             require(response.get("dataset_revision") == report["dataset_revision"], "MD dataset revision changed")
         return response
 
-    await verify_md(call, report, include_smarts)
+    fields = await verify_md(call, report, include_smarts)
     checks["L13_md_search"] = True
+    available = SIMILARITY & tools.keys()
+    if similarity == "off":
+        report["similarity_status"] = "off"
+    elif not available:
+        report["similarity_status"] = "not_deployed"
+        require(similarity != "require", "Similarity tools are required but not deployed")
+    elif available != SIMILARITY:
+        report["similarity_status"] = "partial_deployment"
+        raise CheckFailure("Only some similarity tools are deployed")
+    else:
+        report["similarity_status"] = "checking"
+        checks["L14_documented_requests"] = validate_examples(
+            {name: tool.inputSchema for name, tool in tools.items()}, fields)
+        await verify_similarity(call, report, fields)
     found = EVIDENCE & tools.keys()
     if evidence == "off":
         report["evidence_status"] = "off"
@@ -172,6 +198,143 @@ async def verify_md(call, report, include_smarts):
         }})
         require(structure["results"], "No SMARTS match for constrained MD search")
         report["smarts_match_count"] = structure["total_matches"]
+    return info
+
+
+def request_examples():
+    references = ROOT / "skills" / "polyomics-search" / "references"
+    pattern = re.compile(r"<!-- mcp: (\w+) -->\s*```json\s*(.*?)\s*```", re.DOTALL)
+    for path in sorted(references.glob("*.md")):
+        for name, payload in pattern.findall(path.read_text(encoding="utf-8")):
+            yield name, json.loads(payload)
+
+
+def validate_examples(schemas, info=None):
+    count = 0
+    for name, payload in request_examples():
+        schema = schemas[name]
+        jsonschema.Draft202012Validator(schema).validate(payload)
+        request = payload["request"]
+        # Some served schemas allow unknown keys even though the request model rejects them.
+        require(request.keys() <= schema["properties"]["request"]["properties"].keys(),
+                "Documented request contains unknown arguments")
+        if info is not None:
+            fields = {field["name"] for field in info["fields"]}
+            names = set(request.get("fields", ())) | set(request.get("properties", ()))
+            names.update(rule["field"] for rule in request.get("property_filters", ()))
+            require(names <= fields and set(request.get("polymer_classes", ())) <= set(info["polymer_class_codes"]),
+                    "Documented field or class is absent from the live metadata")
+        count += 1
+    require(count > 0, "No documented requests were found")
+    return count
+
+
+def check_similarity_counts(answer, request):
+    results = answer["results"]
+    filtered, indexed, excluded, matched, structures = (answer[name] for name in (
+        "filtered_record_count", "indexed_filtered_record_count", "excluded_filtered_record_count",
+        "matching_record_count", "matching_structure_count"))
+    total = structures if request.get("unique_structures", True) else matched
+    require(filtered == indexed + excluded and 0 <= structures <= matched <= indexed
+            and excluded == sum(answer["excluded_filtered_by_status"].values())
+            and answer["count_is_exact"] is True and answer["total_matches"] == total
+            and answer["returned_count"] == len(results) == min(total, request.get("limit", 20))
+            and answer["has_more"] == (len(results) < total), "Similarity counts or limits disagree")
+    threshold = request.get("min_similarity", 0)
+    keys = [(-row["similarity"], row["structure_id"], row["UUID"] is None, row["UUID"] or "",
+             row["file_row_number"]) for row in results]
+    require(all(threshold <= row["similarity"] <= 1 for row in results) and keys == sorted(keys),
+            "Similarity scores violate threshold or ranking order")
+    if request.get("exclude_self"):
+        require(all(row["structure_id"] != answer["query"]["structure_id"] for row in results),
+                "Similarity returned the excluded query structure")
+    warnings = {item["code"] for item in answer.get("warnings", [])}
+    require("STRUCTURAL_SIMILARITY_SCOPE" in warnings and (indexed != 0 or "NO_INDEXED_CANDIDATES" in warnings),
+            "Similarity scope or coverage warning is missing")
+    return warnings
+
+
+async def verify_similarity(call, report, info):
+    checks = report["checks"]
+    codes = info["polymer_class_codes"]
+    definition = info.get("polymer_class_definitions", {}).get("CELL", {})
+    require(codes.count("CELL") == 1 and {"CELL", "PEST"} <= set(codes)
+            and definition.get("source_field") == "polymer_class" and definition.get("operator") == "equals"
+            and definition.get("value") == 23, "Unexpected live CELL class definition")
+    cell = {"polymer_classes": ["CELL"]}
+    view = {"fields": ["UUID", "polymer_class"], "limit": 2, "include_total_count": True}
+    found = await call("search_polymers", {"request": {**cell, **view}})
+    stats = await call("aggregate_polymers", {"request": {**cell, "properties": ["density"], "group_by": "class"}})
+    cohort = found["total_matches"]
+    require(all(row["polymer_class"] == 23 for row in found["results"])
+            and stats["matching_record_count"] == cohort
+            and [g["matching_record_count"] for g in stats["groups"] if g["group"] == "CELL"] == [cohort],
+            "Ordinary CELL search and aggregation disagree")
+    mixed = {"polymer_classes": ["CELL", "PEST"], **view}
+    union = await call("search_polymers", {"request": {**mixed, "class_logic": "any"}})
+    common = await call("search_polymers", {"request": {**mixed, "class_logic": "all"}})
+    require(common["total_matches"] <= cohort <= union["total_matches"] and
+            all(row["polymer_class"] == 23 for row in common["results"]), "CELL/PEST union or intersection disagrees")
+    checks["L15_cell_search_and_aggregate"] = {"ordinary_rows": cohort, "any_rows": union["total_matches"],
+                                                "all_rows": common["total_matches"]}
+
+    methods = await call(METHODS, {})
+    periodic = next((item for item in methods["methods"] if item["method"] == PERIODIC), None)
+    require(periodic is not None and periodic["state"] in {"ready", "not_loaded"} and
+            {"repeat_smiles", "search_smiles", "uuid"} <= set(periodic["query_formats"]),
+            "The periodic similarity method is unavailable")
+    fp = periodic["fingerprint"]
+    require((fp["radius"], fp["n_bits"], fp["include_chirality"]) == (2, 2048, False),
+            "Periodic Morgan settings differ from the documented method")
+    request = {"query": "*CC*", "query_format": "repeat_smiles", "limit": 3, "fields": ["density"],
+               "min_similarity": 1.0, "property_filters": [{"field": "density", "min": 0.0}]}
+    first = await call(SIMILAR, {"request": request})
+    warnings = check_similarity_counts(first, request)
+    provenance = {key: first[key] for key in ("index_release_id", "index_manifest_sha256", "index_dataset_revision",
+                                               "index_verified_revision", "build_source_revision", "source_file_sha256")}
+    require(all(provenance.values()) and provenance["index_verified_revision"] == report["dataset_revision"],
+            "Similarity provenance does not bind the active Dataset")
+    query_id = first["query"]["structure_id"]
+    exact_row = next((r for r in first["results"] if r["structure_id"] == query_id and r["UUID"]), None)
+    require(exact_row is not None and all(r["density"] >= 0 and r["similarity"] == 1.0 for r in first["results"]),
+            "PE query did not find its eligible public reference")
+    for fmt, query in (("search_smiles", first["query"]["canonical_search_smiles"]), ("uuid", exact_row["UUID"])):
+        equivalent = {**request, "query_format": fmt, "query": query}
+        answer = await call(SIMILAR, {"request": equivalent})
+        warnings |= check_similarity_counts(answer, equivalent)
+        require(answer["results"] == first["results"] and answer["query"]["structure_id"] == query_id
+                and all(answer[key] == value for key, value in provenance.items()),
+                "Equivalent PE formats or index provenance disagree")
+    records = {**request, "exclude_self": True, "unique_structures": False}
+    without_self = await call(SIMILAR, {"request": records})
+    warnings |= check_similarity_counts(without_self, records)
+    ready = await call(METHODS, {})
+    now = next(item for item in ready["methods"] if item["method"] == PERIODIC)
+    require(now["state"] == "ready" and now["index_release_id"] == provenance["index_release_id"],
+            "Successful similarity did not establish a ready index")
+    checks["L16_similarity_formats_and_state"] = {"initial": periodic["state"], "after": now["state"],
+                                                  "formats": periodic["query_formats"], "pe_exact_score": 1.0}
+
+    narrowed = {"query": "*CC*", **cell, "fields": ["polymer_class"], "limit": 2}
+    hits = await call(SIMILAR, {"request": narrowed})
+    warnings |= check_similarity_counts(hits, narrowed)
+    require(hits["filtered_record_count"] == cohort and all(row["polymer_class"] == 23 for row in hits["results"])
+            and all(hits[key] == value for key, value in provenance.items()), "CELL similarity cohort or revision differs")
+    checks["L17_cell_similarity"] = {"filtered_rows": cohort, "indexed_rows": hits["indexed_filtered_record_count"],
+                                      "excluded_by_status": hits["excluded_filtered_by_status"]}
+    combined = {**request, "structure": {"format": "smarts", "query": "[#6]"},
+                "text_filters": [{"field": "UUID", "op": "equals", "value": exact_row["UUID"]}]}
+    match = await call(SIMILAR, {"request": combined})
+    warnings |= check_similarity_counts(match, combined)
+    require(any(r["structure_id"] == query_id for r in match["results"])
+            and all(r["density"] >= 0 for r in match["results"]), "Combined property/SMARTS similarity filter disagrees")
+    terminal = await call(SIMILAR, {"request": {"query": "*/C=C/*"}}, "UNSUPPORTED_QUERY_STRUCTURE")
+    require(terminal["error"]["details"]["reason"] == "UNSUPPORTED_TERMINAL_STEREO",
+            "Unsupported terminal stereo reason was not preserved")
+    checks["L18_similarity_filters_and_error"] = True
+    report["similarity_status"] = "validated"
+    report["similarity_provenance"] = provenance
+    report["similarity_warning_codes"] = sorted(warnings)
 
 
 async def verify_evidence(call, report, mode):
@@ -321,12 +484,13 @@ def main():
     parser.add_argument("--output", type=Path)
     parser.add_argument("--smarts", action="store_true")
     parser.add_argument("--evidence", choices=("auto", "require", "off"), default="auto")
+    parser.add_argument("--similarity", choices=("auto", "require", "off"), default="auto")
     options = parser.parse_args()
     endpoint = json.loads((ROOT / "mcp.json").read_text(encoding="utf-8"))["mcpServers"]["polyomics"]["url"]
     report = {"endpoint": endpoint, "checked_at_utc": datetime.now(timezone.utc).isoformat(), "authentication": "none",
               "evidence_mode": options.evidence}
     try:
-        asyncio.run(verify(endpoint, report, options.smarts, options.evidence))
+        asyncio.run(verify(endpoint, report, options.smarts, options.evidence, options.similarity))
     except Exception as error:
         while isinstance(error, BaseExceptionGroup) and error.exceptions:
             error = error.exceptions[0]

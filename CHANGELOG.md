@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.7.0 — 2026-11-30
+
+- Add periodic Morgan similarity using a repeat SMILES, a stored trimer or a verified UUID, with shared property and exact structure filters.
+- Discover the numeric `CELL` class and distinguish indexed eligibility from ordinary cellulose search and statistics.
+- Add reference-based, constrained, multi-seed and bounded iterative exploration with revision-aware provenance and Sim2Real applicability.
+- Package the same updated Skill in the standalone, portable and workspace builds and add live and fixture coverage of the similarity contract.
+
 ## 1.6.0 — 2026-11-28
 
 - Retrieve Sim2Real Evidence proactively for experimental-property, application and design requests while preserving simulation-only searches.

@@ -14,7 +14,8 @@ SKILL = "polyomics-search"
 SKILL_FILES = {
     "SKILL.md", "agents/openai.yaml", "references/mcp-workflows.md",
     "references/evidence-interpretation.md", "references/output-rules.md",
-    "references/example-prompts.md", "scripts/check_evidence.py",
+    "references/example-prompts.md", "references/structural-similarity.md",
+    "references/search-strategies.md", "scripts/check_evidence.py",
 }
 ORIGINAL_ICON = "assets/polyomics.png"
 PLUGIN_ICON = "assets/polyomics-square.png"
