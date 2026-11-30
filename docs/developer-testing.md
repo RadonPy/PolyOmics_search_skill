@@ -8,10 +8,10 @@ python -m pytest -q
 python scripts/package_releases.py
 python scripts/validate_package.py
 python scripts/check_english_text.py
-python scripts/check_live_mcp.py --smarts --evidence require --output .cache/live-mcp-proactive-sim2real.json
+python scripts/check_live_mcp.py --smarts --evidence require --similarity require --output .cache/live-mcp-similarity-cellulose.json
 ```
 
-Create the output directory before writing a live report. Strict mode requires usable Direct, Indirect, and member examples and checks the five MD input schemas against the baseline. `--evidence auto` can verify MD alone if the evidence tools are absent. A partial Evidence deployment fails. `--evidence off` runs MD checks only. Live reports keep schema hashes, tool annotation flags, release metadata, counts, and public Evidence IDs.
+Create the output directory before writing a live report. Strict mode requires all ten public tools and usable Direct, Indirect, and member examples. It checks class definitions, real query formats, index provenance, evidence and the five original MD input schemas. The two options independently support `auto` to tolerate an absent feature and `off` to skip that feature. A partial deployment fails when enabled. Reports keep schema hashes, tool annotations, release metadata, counts, timings and public Evidence IDs.
 
 Download the two official schemas to `.cache/schemas/`. Run `python scripts/validate_package.py --schema-dir .cache/schemas` to validate the package. CI checks that the tracked ZIPs reproduce and tests a workspace binding with a synthetic ID in a temporary directory. The workflow's manual live run uses strict mode. [Plugin schema](https://agent-plugins.org/schemas/1.0.0/plugin.schema.json) · [MCP schema](https://agent-plugins.org/schemas/1.0.0/mcp.schema.json)
 
@@ -19,4 +19,4 @@ The English checker scans repository-authored UTF-8 text, decoded JSON/YAML stri
 
 Synthetic fixtures cover Evidence v1.2 and v1.5, including supported and incompatible Direct inputs, optional R², reliability rules, and exact-predictor and proxy-only Indirect branches. The optional local check accepts trusted Evidence envelopes and an additional `estimate_request` on stdin. For live assessment, resolve an eligible Direct property via the catalog, retrieve an actual public candidate, and check definitions, units and conditions before evaluating the equation. For an Indirect result fetch the separate validation links and establish whether the fitted predictor is obtainable. Record a specific blocker when the public release lacks the necessary facts. [Helper reference](../skills/polyomics-search/references/evidence-interpretation.md#optional-local-check)
 
-Use a fresh browser chat with the full installed plugin for Web acceptance. [Web acceptance](web-compatibility.md#web-acceptance) · [Evaluation cases](evaluation-cases.md)
+After the reviewed update, use a fresh chat with the full installed plugin for host acceptance. [Web acceptance](web-compatibility.md#web-acceptance) · [Similarity and CELL acceptance](similarity-acceptance.md) · [Evidence evaluation cases](evaluation-cases.md)

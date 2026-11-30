@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "polyomics-search",
-  "version": "1.6.0",
-  "description": "Search PolyOmics, a large-scale computational polymer property database based on molecular simulations. Screen polymer candidates and use published Sim2Real evidence to estimate experimental properties and reason about material performance.",
+  "version": "1.7.0",
+  "description": "Search PolyOmics, a large-scale computational polymer property database based on molecular simulations. Find structural analogs, combine similarity with property and class filters including cellulose, and use published Sim2Real evidence to assess material performance.",
   "repository": "https://github.com/RadonPy/PolyOmics_search_skill",
   "homepage": "https://huggingface.co/spaces/yhayashi1986/PolyOmics_MCP",
   "license": "BSD-3-Clause",
@@ -12,7 +12,7 @@
       "interface": {
         "displayName": "PolyOmics Search",
         "shortDescription": "Polymer property database (MD)",
-        "longDescription": "Search PolyOmics, a large-scale computational polymer property database based primarily on all-atom molecular dynamics (MD). Find, rank, and compare polymers by simulated properties, polymer classes, and chemical structures. Use applicable published Sim2Real evidence for exploratory experimental-property estimates, simulation-based proxies, and evidence-guided materials design. Distinguish these estimates from measured experimental values and independently validated predictions.",
+        "longDescription": "Search PolyOmics, a large-scale computational polymer property database based primarily on all-atom molecular dynamics (MD). Find and compare polymers using simulated properties, classes including cellulose, exact SMILES/SMARTS motifs, and periodic Morgan similarity. Explore related structures under property and class constraints. Use applicable published Sim2Real evidence for exploratory experimental-property estimates, simulation-based proxies, and evidence-guided materials design. Distinguish these estimates from measured experimental values and independently validated predictions.",
         "category": "Scientific Research",
         "capabilities": ["Read"],
         "defaultPrompt": [

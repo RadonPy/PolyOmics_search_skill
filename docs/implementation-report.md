@@ -1,5 +1,31 @@
 # Implementation and verification
 
+## Periodic Morgan similarity and cellulose, v1.7.0 candidate
+
+The branch `codex/periodic-morgan-cellulose` starts from `main` at `2900b7b582ca42cf07e7c151474496c24dc69b6d`. The local 1.6.0 package's required PolyOmics app binding matched the supplied ID. The workspace candidate uses that binding, and the portable candidate uses the existing dynamic MCP connection. The current chat connector exposed the eight pre-similarity tools.
+
+| Work | Status |
+|---|---|
+| S-01–S-06 | Implemented in the Skill, workflows and structural similarity reference. Public tests verified request envelopes, the CELL definition, equivalent query formats, eligibility, ranking and the terminal stereo error. |
+| S-07–S-09 | Implemented multi-seed search, bounded exploration and Evidence integration. Fixture cases and expected traces cover the decisions. Fresh-chat execution of these traces needs the reviewed host update. |
+| P-01–P-03 | Three version 1.7.0 candidates were rebuilt twice and validated. The public endpoint served both new tools. ChatGPT and desktop invocation and visible metadata need host acceptance. |
+| T-01 | Baseline 233 tests and updated 250 tests passed. All 18 live check groups passed across 33 calls. Ten actual input schemas are captured as a dated fixture. |
+| G-01 | See the GitHub draft PR for the feature branch and CI. The existing plugin update is a post-merge operation. |
+
+The primary changes are in the Skill, its references and agent metadata, the plugin manifest, the packaging allowlist and link validator, the MCP checker and the contract fixtures. The two tracked ZIPs follow the base branch's CI policy. The workspace ZIP is local. [Acceptance cases](similarity-acceptance.md) · [Post-merge checklist](release-checklist.md#update-the-existing-plugin-after-review-and-merge)
+
+| Candidate artifact | SHA-256 |
+|---|---|
+| `dist/skill.zip` | `6652ffa2804b2936d02d9728e27c53253634290a1a553887e151464af7236603` |
+| `dist/polyomics-search-plugin.zip` | `09cb008f3d3ae509ef7e032f31c8db8076a0ae11dac17adb120bd8707223e32c` |
+| `.local/dist/polyomics-search-web-plugin.zip` | `110ee907bed8c5219cb008f5e3b1d016e951d31962bcfa285fa04fc0408e7910` for the supplied binding |
+
+Use `python scripts/package_releases.py` to rebuild standalone and portable packages. Set the verified app ID locally and add `--profile workspace` for the Web candidate. All packages use the same Skill source. The Web profile supplies its required app binding and omits direct MCP connection metadata. Both profiles passed `python scripts/validate_package.py --schema-dir .cache/schemas` with the relevant profile flag. The standard Skill validator and `python scripts/check_english_text.py --archive .local/dist/polyomics-search-web-plugin.zip` also passed. [Build and test commands](developer-testing.md)
+
+The anonymous check used `python scripts/check_live_mcp.py --smarts --evidence require --similarity require`. The running Space was `f68e39a5a3377a4958bcad1effb8dca627357a4e`. Dataset HEAD and the tool response revision matched `bb215391cafda0eb678b8b549366d3d465e3a74d`. The index release was `50c1bfa44bdeed0be9f8a10bc85c6edd0149a24146873ac8428ede8e75af5874`. Evidence used storage revision `740a5a4b85c8462d6458ac0c8714c8830e01d80b` and release `public:sim2real-v1.5:prediction-mode-corrected:caba2376c519c6a985be37b3`.
+
+The observed 50,664 ordinary CELL rows were all outside this edition of the similarity index. `NO_INDEXED_CANDIDATES` and `STRUCTURAL_SIMILARITY_SCOPE` appeared. The three PE input forms produced the same result at score 1.0. The original five MD input schemas matched their baseline. The Skill uses live counts and reports the indexed scope. [Live receipt and timings](live-mcp-similarity-cellulose.json)
+
 ## Proactive Sim2Real reasoning, v1.6.0
 
 The feature branch `codex/proactive-sim2real-reasoning` starts from `main` at `a6cf7f892c4cc350fc9db7f1a81fa5b013d881e8`. The tracked checkout matched the v1.5.0 source, including the merged workspace packaging. The 155 baseline tests passed. A pre-existing untracked icon stayed outside the change.
