@@ -19,12 +19,14 @@
 | `get_sim2real_catalog` | Optional property query, property and metric definitions, and locale |
 | `search_sim2real_evidence` | Top-level evidence type, property IDs, population, sort, limit, cursor and filters |
 | `get_sim2real_evidence` | `evidence_id` with optional `detail_level` and `evidence_revision` |
+| `draw_chemical_structure` | Top-level `smiles`; JSON status plus a native PNG on success |
+| `render_chemical_structure` | Top-level `smiles`; structured status and app-only PNG metadata on success |
 
-Use the tool names the host exposes. Match any host namespace to the actual public tool. On Streamable HTTP, reject transport failure, MCP tool errors, and unusable or conflicting envelopes. Decode JSON from structured content or JSON text and check the application's `ok` before using results. Resolve `INVALID_ARGUMENT`, `UNKNOWN_FIELD` and `INVALID_FIELD_TYPE` against schema and user intent. On `STALE_CURSOR`, restart against a consistent snapshot. Evidence unavailability leaves the independent MD route available when its own calls succeed.
+Use the tool names the host exposes. Match any host namespace to the actual public tool. For search and Evidence, reject transport failure, MCP tool errors, and unusable or conflicting envelopes. Apply the [dedicated depiction contracts](structure-depiction.md) for image responses and host routing. Decode JSON from structured content or JSON text and check the application's `ok` before using results. Resolve `INVALID_ARGUMENT`, `UNKNOWN_FIELD` and `INVALID_FIELD_TYPE` against schema and user intent. On `STALE_CURSOR`, restart against a consistent snapshot. Evidence unavailability leaves the independent MD route available when its own calls succeed.
 
 ## Polymer classes
 
-Discover `polymer_class_codes` and `polymer_class_definitions` in `list_search_fields`. Most codes select a boolean `class_<CODE>` flag. `CELL` selects cellulose-based polymers through `source_field: polymer_class`, `operator: equals`, and numeric `value: 23`. Use the raw code only when advertised. A field called `class_CELL` does not establish CELL availability. If the class is absent, explain the limitation and use a corroborated exact motif only if it addresses the question. Treat DB classification and chemical classification separately.
+Discover `polymer_class_codes` and `polymer_class_definitions` in `list_search_fields`. Most codes select a boolean `class_<CODE>` flag. `CELL` selects cellulose-based polymers through `source_field: polymer_class`, `operator: equals`, and numeric `value: 23`. Use the raw code only when advertised. A field called `class_CELL` does not establish CELL availability. If the class is absent, explain the limitation and use a corroborated exact motif only if it addresses the question. Treat DB classification and chemical classification separately. `SMALL_MOLECULE` selects numeric DP=1. Use the [DP rules](structure-depiction.md) for explicit polymer-only requests, small-molecule exclusion, and the numeric fallback when the class is absent.
 
 All three request tools use `polymer_classes`; `class_logic: "any"` is OR and `"all"` is AND. Filter groups combine with AND. A physical row may belong to multiple classes, so class-group counts can overlap. For cellulose generally start with the class. Add an exact SMARTS constraint when a derivative requires a specified motif.
 
@@ -48,3 +50,33 @@ Check present-day index eligibility independently of ordinary CELL search or agg
 4. Fetch shortlisted `get_sim2real_evidence` records at the returned `evidence_revision`. Fetch member and independent Source validation by their separate IDs where relevant. Keep Catalog, Search, Detail and validation within one Evidence release. Record the searched MD revision, Evidence revision and original source MD revision separately. Preserve `not_recorded` as unknown.
 5. Retrieve bounded MD candidate records or a legitimately available exact predictor for each target. Verify axes, definitions, conditions and authorization, then choose an estimate, proxy, hypothesis or explicit gap. Where an eligible fit guides selection, apply it to the relevant predictor and retain the user's other constraints. For an uncomputed target, use relevant Indirect Evidence and corroborating chemistry to identify candidate screening variables. [Evidence interpretation](evidence-interpretation.md)
 6. When similarity produced the shortlist, carry its seed, index release and score separately from candidate MD properties and Evidence. Resolve Evidence applicability for the actual candidate conditions. Leave unknown or uncomputed outcomes as gaps. Keep Tanimoto, MD values and Evidence metrics on their own scales.
+
+## Small-molecule and depiction requests
+
+<!-- mcp: search_polymers -->
+```json
+{"request":{"polymer_classes":["SMALL_MOLECULE"],"fields":["UUID","DP","search_smiles","density"],"limit":3,"include_total_count":true}}
+```
+
+<!-- mcp: aggregate_polymers -->
+```json
+{"request":{"polymer_classes":["SMALL_MOLECULE"],"properties":["density"],"statistics":["mean","min","max"]}}
+```
+
+Use this minimum only for an explicit polymer-only request when numeric and
+filterable DP is defined as an integer degree of polymerization.
+
+<!-- mcp: search_polymers -->
+```json
+{"request":{"property_filters":[{"field":"DP","min":2}],"fields":["UUID","DP","search_smiles"],"limit":3}}
+```
+
+<!-- mcp: draw_chemical_structure -->
+```json
+{"smiles":"*CC(c1ccccc1)*"}
+```
+
+<!-- mcp: render_chemical_structure -->
+```json
+{"smiles":"CCO"}
+```

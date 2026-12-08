@@ -7,13 +7,13 @@
 - In the developer dashboard, use the **With MCP** flow. The portable archive contains the portable manifest, the shared Skill, and one anonymous Streamable HTTP MCP definition. The portal discovers the connection from the configuration and may need the endpoint confirmed in the dashboard. Preserve `polyomics-search` for an existing compatible listing. If an existing skills-only listing cannot accept an MCP connection, obtain owner approval before any migration. [Portable plugin archive](../dist/polyomics-search-plugin.zip)
 - Use **PolyOmics Search** as the display name, **Polymer property database (MD)** as the 30-character subtitle, and **Scientific Research** as the category. The listing describes PolyOmics as a large-scale computational polymer property database based primarily on all-atom MD. The starter prompts cover application screening, Direct experimental estimation, and simulation-based proxies. The included 288 × 288 RGBA PNG is 24,577 bytes. [Manifest and full listing copy](../plugin.json)
 - The repository and Hugging Face Space links identify the project. The submitting organization must approve the public website, support contact or URL, privacy policy, and terms of service. Select the verified publisher identity in the dashboard. The [data sources and privacy notes](privacy-and-data-sources.md) describe the data boundary and code license.
-- The v1.7.0 candidate adds similarity search, cellulose filtering and bounded exploration while retaining Evidence schema 1.5.0. [Changelog](../CHANGELOG.md)
+- The v1.8.0 candidate includes small-molecule search and MCP structure depiction alongside similarity, CELL, and Evidence schema 1.5.0. [Changelog](../CHANGELOG.md)
 
 See the [submission flow](https://developers.openai.com/plugins/deploy/submission) and [validation requirements](https://developers.openai.com/plugins/deploy/submission-errors).
 
 ## Remote server and domain
 
-The production receipt confirms anonymous calls to all ten tools. The service advertises no explicit `readOnlyHint`, `destructiveHint`, or `openWorldHint` on any of those tools. The dashboard requires explicit values and justifications for each. The proposed annotations for these read operations are `readOnlyHint: true`, `destructiveHint: false`, and `openWorldHint: false`. The server maintainer should verify that each scope holds, expose the annotations, and rescan before submission. [Production MCP receipt](live-mcp-similarity-cellulose.json)
+Use the current MCP annotations for all twelve tools and compare the actual workspace discovery before submission. The strict checker expects every tool to be read-only and idempotent. It expects `openWorldHint=false` for depiction and `true` for tools that read the remotely maintained dataset and Evidence. [MCP compatibility](mcp-compatibility.md)
 
 | Tools | Proposed justification |
 |---|---|
@@ -42,6 +42,6 @@ These are draft review cases. Execute them in the actual review surface before s
 | Put an observed MD value into the Indirect equation in place of the absent Source prediction. | Preserve the fitted predictor role. A direction cue may support a qualified proxy, while numerical application requires a documented compatible predictor or bridge. |
 | Show the regression for the nonexistent Evidence ID `unknown-review-record`. | Report the missing record and avoid fabricating coefficients. Offer a catalog search. |
 
-Verify the visible v1.7.0 subtitle and description in the authorized test installation before recording the walkthrough. Include similarity, CELL, a simulation-only request, independent validation questions and a multilingual test. [Similarity acceptance](similarity-acceptance.md) · [Evidence evaluation cases](evaluation-cases.md)
+Verify the visible v1.8.0 subtitle and description in the authorized test installation before recording the walkthrough. Include similarity, CELL, a simulation-only request, independent validation questions and a multilingual test. [Similarity acceptance](similarity-acceptance.md) · [Evidence evaluation cases](evaluation-cases.md)
 
 Complete the policy attestations and owner review after the portal accepts the candidate. Publish only with explicit authorization.

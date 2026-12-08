@@ -1,5 +1,11 @@
 # Periodic Morgan structural similarity
 
+SMALL_MOLECULE filters the MD cohort by numeric DP=1. Inspect index coverage
+separately. A zero-dummy molecule does not meet the periodic query graph
+requirements. Report an unsupported query, an unindexed cohort, and zero hits
+after filtering distinctly. For an image of a database hit, use its raw
+search_smiles and preserve the record UUID. [Depiction and DP rules](structure-depiction.md)
+
 ## Choose a query format
 
 | Format | Input |

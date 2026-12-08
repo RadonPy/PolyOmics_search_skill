@@ -6,6 +6,6 @@ dependencies:
   tools:
     - type: "mcp"
       value: "polyomics"
-      description: "Read-only PolyOmics search by MD properties, class, substructure or similarity, with aggregate Sim2Real evidence"
+      description: "Read-only PolyOmics polymer and small-molecule MD search by properties, class, substructure or similarity, with MCP structure depiction and aggregate Sim2Real evidence"
       transport: "streamable_http"
       url: "https://yhayashi1986-polyomics-mcp.hf.space/gradio_api/mcp/"
