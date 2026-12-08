@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       live_mcp:
-        description: Require all public PolyOmics MD, similarity and Evidence checks
+        description: Require all 12 public MCP tools, including small-molecule search and depiction
         type: boolean
         default: false
 
@@ -36,4 +36,4 @@ jobs:
         run: git diff --exit-code -- dist/
       - name: Check public MCP by request
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.live_mcp }}
-        run: python scripts/check_live_mcp.py --smarts --evidence require --similarity require
+        run: python scripts/check_live_mcp.py --smarts --evidence require --similarity require --small-molecule require --depiction require

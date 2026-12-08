@@ -2,7 +2,7 @@
 
 ![PolyOmics Search icon](assets/polyomics-square.png)
 
-PolyOmics is a large-scale public computational polymer property database based primarily on all-atom molecular dynamics (MD). Search and shortlist polymers by simulated properties, class, exact SMILES/SMARTS substructure, or periodic Morgan similarity. Find structural analogs under property and class constraints and use published Sim2Real evidence to assess estimates, proxies and design decisions. Ask application questions in your own language.
+PolyOmics is a large-scale public computational polymer property database based primarily on all-atom molecular dynamics (MD). Search and shortlist polymers by simulated properties, class, exact SMILES/SMARTS substructure, or periodic Morgan similarity. Find structural analogs under property and class constraints and use published Sim2Real evidence to assess estimates, proxies and design decisions. Ask application questions in your own language. The v1.8.0 local candidate adds small-molecule MD search and depiction through compatible MCP hosts.
 
 | Distribution | Intended use | Prerequisite |
 |---|---|---|
@@ -11,7 +11,7 @@ PolyOmics is a large-scale public computational polymer property database based 
 | Workspace Web plugin | ChatGPT Web within a specific workspace | A registered PolyOmics cloud app, eligible workspace and role, and app access. [Build it locally](docs/web-compatibility.md). |
 | Public directory plugin | Supported ChatGPT and Codex surfaces after publication | An approved, published listing and user eligibility. [Review preparation](docs/public-submission.md). |
 
-[Installation](docs/installation.md) · [MCP compatibility](docs/mcp-compatibility.md) · [Development and tests](docs/developer-testing.md) · [Implementation results](docs/implementation-report.md)
+[Installation](docs/installation.md) · [MCP compatibility](docs/mcp-compatibility.md) · [Development and tests](docs/developer-testing.md) · [v1.8.0 implementation results](docs/implementation-report-v1.8.0.md)
 
 Try “Find candidates for a thermally conductive insulating film and assess the experimental evidence.”
 

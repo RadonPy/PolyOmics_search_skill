@@ -1,5 +1,17 @@
 # Prompts and routing
 
+## MD records and depiction
+
+- "Draw the structure of CCO." Route directly to depiction.
+- "Find three small-molecule MD records with density values." Use the live class and property catalog.
+- "Find three small molecules by density and draw the first result." Draw its exact raw search_smiles and retain its UUID.
+- "Find three polymers similar to PE and draw the first hit." Use the hit's raw graph and preserve its similarity score.
+- "Find cellulose polymers and explicitly exclude small molecules." Check the DP definition before adding the constraint.
+- "List three polymers with high simulated thermal conductivity." Return the requested search results without drawing.
+- "Use render_chemical_structure for CCO and do not fall back." Report tool availability and observed display.
+
+[Routing and result handling](structure-depiction.md)
+
 - “Find polymers that could provide high experimental thermal conductivity for an insulating film.” → Infer the experimental targets and operating conditions, then look up Direct and relevant Indirect Evidence. Screen actual public candidates and show eligible estimates, qualified proxies and unresolved constraints separately.
 - “Find thermally conductive PolyOmics polyimides above this density threshold.” → Discover the fields and units. Filter by class and threshold and sort a bounded result by descending conductivity.
 - “Search PolyOmics for this SMARTS and summarize simulated density.” → Verify the query and field. Report the distribution for the filtered cohort.

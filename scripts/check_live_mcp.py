@@ -16,6 +16,10 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 from package_releases import ROOT
+from live_contract import CheckFailure, require
+from check_depiction import DEPICTION, RENDER, depiction_status, verify_depiction
+from check_small_molecule import (SMALL, dp_is_searchable, small_molecule_status, verify_small_molecule,
+                                  verify_small_similarity)
 
 sys.path.insert(0, str(ROOT / "skills" / "polyomics-search" / "scripts"))
 from check_evidence import DIRECT, INDIRECT, VALIDATION, RELEASE_FIELDS, check_direct, check_indirect, same_release
@@ -28,15 +32,6 @@ PERIODIC = "periodic_morgan_tanimoto"
 CATALOG, FIND, DETAIL = "get_sim2real_catalog", "search_sim2real_evidence", "get_sim2real_evidence"
 BASELINE = ROOT / "docs" / "live-mcp.json"
 MAX_PAGES = 8
-
-
-class CheckFailure(ValueError):
-    """Controlled diagnostic safe to write into a release report."""
-
-
-def require(condition, reason):
-    if not condition:
-        raise CheckFailure(reason)
 
 
 def fingerprint(schema):
@@ -58,7 +53,7 @@ def unpack(result):
     return envelopes[0]
 
 
-async def verify(endpoint, report, include_smarts, evidence="auto", similarity="auto"):
+async def verify(endpoint, report, include_smarts, evidence="auto", similarity="auto", small_molecule="auto", depiction="auto"):
     transport = httpx.AsyncHTTPTransport(retries=2, trust_env=False)
     async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=20), transport=transport, trust_env=False) as client:
         async with streamable_http_client(endpoint, http_client=client) as (receive, send, _):
@@ -67,10 +62,12 @@ async def verify(endpoint, report, include_smarts, evidence="auto", similarity="
                 initialized = await session.initialize()
                 report["protocol_version"] = initialized.protocolVersion
                 report["server"] = {"name": initialized.serverInfo.name, "version": initialized.serverInfo.version}
-                await verify_session(session, report, include_smarts, evidence, similarity)
+                await verify_session(session, report, include_smarts, evidence, similarity, small_molecule, depiction)
 
 
-async def verify_session(session, report, include_smarts, evidence, similarity="auto"):
+async def verify_session(session, report, include_smarts, evidence, similarity="auto", small_molecule="auto", depiction="auto"):
+    report.update(evidence_mode=evidence, similarity_mode=similarity, small_molecule_mode=small_molecule,
+                  depiction_mode=depiction)
     report["stage"] = "tools/list"
     tools, cursors = {}, set()
     page = await session.list_tools()
@@ -95,8 +92,31 @@ async def verify_session(session, report, include_smarts, evidence, similarity="
     for name, tool in sorted(tools.items()):
         annotations = getattr(tool, "annotations", None)
         report["tool_annotations"][name] = {
-            key: getattr(annotations, key, None) for key in ("readOnlyHint", "destructiveHint", "openWorldHint")
+            key: getattr(annotations, key, None) for key in ("readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint")
         }
+    report["depiction_status"] = depiction_status(tools, depiction)
+    if report["depiction_status"] == "checking":
+        report["active_feature"] = "depiction"
+        for name in DEPICTION:
+            schema = tools[name].inputSchema
+            require(schema.get("type") == "object" and schema.get("required") == ["smiles"]
+                    and set(schema.get("properties", {})) == {"smiles"}
+                    and schema["properties"]["smiles"].get("type") == "string",
+                    "Unexpected depiction input schema")
+        schema = tools[RENDER].inputSchema
+        require(schema.get("additionalProperties") is False and schema["properties"]["smiles"].get("maxLength") == 1024
+                and tools[RENDER].outputSchema is not None, "Unexpected render schemas")
+        report.pop("active_feature")
+    require(report["depiction_status"] != "partial_deployment", "Only some depiction tools are deployed")
+    require(depiction != "require" or report["depiction_status"] == "checking", "Depiction tools are required")
+    if all(mode == "require" for mode in (evidence, similarity, small_molecule, depiction)):
+        require(set(tools) == SEARCH | EVIDENCE | SIMILARITY | DEPICTION, "Strict discovery requires the twelve expected tools")
+        for name, annotations in report["tool_annotations"].items():
+            require(annotations == {"readOnlyHint": True, "destructiveHint": False,
+                                    "idempotentHint": True, "openWorldHint": name not in DEPICTION},
+                    "Unexpected strict MCP tool annotations")
+            if name != RENDER:
+                require(not (getattr(tools[name], "meta", None) or {}).get("ui"), "Unexpected MCP Apps tool registration")
     report["missing_evidence_tools"] = sorted(EVIDENCE - tools.keys())
     report["missing_similarity_tools"] = sorted(SIMILARITY - tools.keys())
     require(SEARCH <= tools.keys(), "Expected simulation tools missing")
@@ -107,19 +127,28 @@ async def verify_session(session, report, include_smarts, evidence, similarity="
     checks = report.setdefault("checks", {})
     checks["L01_discovery_and_baseline"] = True
 
-    async def call(name, args, expected_error=None):
+    async def invoke(name, args):
         report["stage"] = name
         tool = tools[name]
         jsonschema.Draft202012Validator(tool.inputSchema).validate(args)
         started = time.perf_counter()
-        result = await session.call_tool(name, args)
         report["tool_calls"] = report.get("tool_calls", 0) + 1
+        try:
+            return await session.call_tool(name, args)
+        finally:
+            report.setdefault("call_timings", []).append({
+                "tool": name, "wall_ms": round((time.perf_counter() - started) * 1000, 2),
+            })
+
+    async def call(name, args, expected_error=None):
+        result = await invoke(name, args)
         response = unpack(result)
-        report.setdefault("call_timings", []).append({
-            "tool": name, "wall_ms": round((time.perf_counter() - started) * 1000, 2),
-            "server_ms": response.get("elapsed_ms"), "ok": response["ok"],
-            "error_code": response.get("error", {}).get("code"),
-        })
+        tool = tools[name]
+        code = response.get("error", {}).get("code")
+        report["call_timings"][-1].update(
+            server_ms=response.get("elapsed_ms"), ok=response["ok"],
+            error_code=code if isinstance(code, str) and re.fullmatch("[A-Z][A-Z0-9_]{0,79}", code) else None,
+        )
         if tool.outputSchema is not None:
             data = result.structuredContent if result.structuredContent is not None else response
             jsonschema.Draft202012Validator(tool.outputSchema).validate(data)
@@ -145,8 +174,6 @@ async def verify_session(session, report, include_smarts, evidence, similarity="
         raise CheckFailure("Only some similarity tools are deployed")
     else:
         report["similarity_status"] = "checking"
-        checks["L14_documented_requests"] = validate_examples(
-            {name: tool.inputSchema for name, tool in tools.items()}, fields)
         await verify_similarity(call, report, fields)
     found = EVIDENCE & tools.keys()
     if evidence == "off":
@@ -160,6 +187,44 @@ async def verify_session(session, report, include_smarts, evidence, similarity="
     else:
         report["evidence_status"] = "checking"
         await verify_evidence(call, report, evidence)
+
+    report["active_feature"] = "small_molecule"
+    report["small_molecule_status"] = "checking" if small_molecule != "off" else "off"
+    small_status = small_molecule_status(fields, small_molecule)
+    report["small_molecule_status"] = small_status
+    require(small_molecule != "require" or small_status == "checking", "SMALL_MOLECULE is required")
+    small_rows = similarity_rows = None
+    if small_status == "checking":
+        small_rows, total = await verify_small_molecule(call, report, fields)
+        if report["similarity_status"] == "validated":
+            await verify_small_similarity(call, report, total, check_similarity_counts)
+        else:
+            for case in ("SM-09", "SM-10"):
+                checks[case] = {"status": "skipped", "reason": "Similarity verification is unavailable or disabled"}
+
+    report["active_feature"] = "examples"
+    examples = {}
+    excluded = {}
+    if report["similarity_status"] != "validated":
+        excluded.update(dict.fromkeys(SIMILARITY, "Similarity verification is unavailable or disabled"))
+    if report["depiction_status"] != "checking":
+        excluded.update(dict.fromkeys(DEPICTION, "Depiction verification is unavailable or disabled"))
+    checks["L14_documented_requests"] = validate_examples(
+        {name: tool.inputSchema for name, tool in tools.items()}, fields, excluded=excluded,
+        small_enabled=small_status == "checking", receipt=examples)
+    report["documented_examples"] = examples
+
+    if report["depiction_status"] == "checking":
+        report["active_feature"] = "depiction"
+        if report["similarity_status"] == "validated":
+            request = {"query": "*CC*", "query_format": "repeat_smiles", "limit": 3,
+                       "fields": ["UUID", "search_smiles"]}
+            similarity = await call(SIMILAR, {"request": request})
+            check_similarity_counts(similarity, request)
+            require(len(similarity["results"]) == 3, "Expected three similarity hits for depiction")
+            similarity_rows = similarity["results"]
+        await verify_depiction(session, invoke, call, report, tools, small_rows, similarity_rows)
+    report.pop("active_feature", None)
 
 
 async def verify_md(call, report, include_smarts):
@@ -209,24 +274,42 @@ def request_examples():
             yield name, json.loads(payload)
 
 
-def validate_examples(schemas, info=None):
-    count = 0
+def validate_examples(schemas, info=None, *, excluded=None, small_enabled=True, receipt=None):
+    checked, skipped = [], []
     for name, payload in request_examples():
+        request = payload.get("request", payload)
+        reason = (excluded or {}).get(name)
+        if not small_enabled and SMALL in request.get("polymer_classes", ()):
+            reason = "Small-molecule verification is unavailable or disabled"
+        if info is not None and not dp_is_searchable(info) and any(
+            rule["field"] == "DP" for rule in request.get("property_filters", ())
+        ):
+            reason = "Numeric searchable DP is unavailable"
+        if reason:
+            skipped.append({"tool": name, "reason": reason})
+            continue
+        require(name in schemas, "Documented MCP tool is missing")
         schema = schemas[name]
         jsonschema.Draft202012Validator(schema).validate(payload)
-        request = payload["request"]
-        # Some served schemas allow unknown keys even though the request model rejects them.
-        require(request.keys() <= schema["properties"]["request"]["properties"].keys(),
-                "Documented request contains unknown arguments")
+        properties = schema.get("properties", {})
+        require(payload.keys() <= properties.keys(), "Documented MCP example contains unknown arguments")
+        if "request" in payload:
+            require(request.keys() <= properties["request"]["properties"].keys(),
+                    "Documented request contains unknown arguments")
         if info is not None:
             fields = {field["name"] for field in info["fields"]}
             names = set(request.get("fields", ())) | set(request.get("properties", ()))
             names.update(rule["field"] for rule in request.get("property_filters", ()))
+            names.update(rule["field"] for key in ("quality_filters", "text_filters") for rule in request.get(key, ()))
+            if request.get("sort"):
+                names.add(request["sort"]["field"])
             require(names <= fields and set(request.get("polymer_classes", ())) <= set(info["polymer_class_codes"]),
                     "Documented field or class is absent from the live metadata")
-        count += 1
-    require(count > 0, "No documented requests were found")
-    return count
+        checked.append(name)
+    require(checked, "No documented requests were validated")
+    if receipt is not None:
+        receipt.update(validated_tools=checked, skipped=skipped)
+    return len(checked)
 
 
 def check_similarity_counts(answer, request):
@@ -485,12 +568,15 @@ def main():
     parser.add_argument("--smarts", action="store_true")
     parser.add_argument("--evidence", choices=("auto", "require", "off"), default="auto")
     parser.add_argument("--similarity", choices=("auto", "require", "off"), default="auto")
+    parser.add_argument("--small-molecule", choices=("auto", "require", "off"), default="auto")
+    parser.add_argument("--depiction", choices=("auto", "require", "off"), default="auto")
     options = parser.parse_args()
     endpoint = json.loads((ROOT / "mcp.json").read_text(encoding="utf-8"))["mcpServers"]["polyomics"]["url"]
     report = {"endpoint": endpoint, "checked_at_utc": datetime.now(timezone.utc).isoformat(), "authentication": "none",
-              "evidence_mode": options.evidence}
+              "evidence_mode": options.evidence, "similarity_mode": options.similarity,
+              "small_molecule_mode": options.small_molecule, "depiction_mode": options.depiction}
     try:
-        asyncio.run(verify(endpoint, report, options.smarts, options.evidence, options.similarity))
+        asyncio.run(verify(endpoint, report, options.smarts, options.evidence, options.similarity, options.small_molecule, options.depiction))
     except Exception as error:
         while isinstance(error, BaseExceptionGroup) and error.exceptions:
             error = error.exceptions[0]
@@ -498,6 +584,11 @@ def main():
         report["error"] = str(error) if isinstance(error, CheckFailure) else "See stage and error type; response and exception payloads are omitted."
         if report.get("evidence_status") in (None, "checking"):
             report["evidence_status"] = "unreachable" if isinstance(error, (TimeoutError, httpx.TransportError)) else "failed"
+        feature = report.pop("active_feature", None)
+        if feature:
+            report["failed_feature"] = feature
+            if feature != "examples":
+                report[f"{feature}_status"] = "failed"
         report["ok"] = False
     else:
         report["ok"] = True

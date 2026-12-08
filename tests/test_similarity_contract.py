@@ -2,6 +2,7 @@ import asyncio
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from collections import Counter
 
 import httpx
 import jsonschema
@@ -25,7 +26,17 @@ def test_documented_requests_match_captured_live_inputs():
     schemas = capture["input_schemas"]
     assert set(schemas) == live.SEARCH | live.EVIDENCE | live.SIMILARITY
     assert all(jsonschema.Draft202012Validator.check_schema(schema) is None for schema in schemas.values())
-    assert live.validate_examples(schemas) == 4
+    captured_draw = json.loads((SNAPSHOT.parent / "depiction_descriptors.json").read_bytes())
+    all_schemas = {**schemas, **{item["name"]: item["inputSchema"] for item in captured_draw["tools"]}}
+    receipt = {}
+    assert live.validate_examples(all_schemas, receipt=receipt) == 9
+    assert Counter(receipt["validated_tools"]) == {
+        "search_polymers": 3, "aggregate_polymers": 2, "search_similar_polymers": 2,
+        "draw_chemical_structure": 1, "render_chemical_structure": 1,
+    }
+    assert not receipt["skipped"]
+    assert live.validate_examples(schemas, excluded=dict.fromkeys(live.DEPICTION, "Legacy capture"),
+                                  small_enabled=False) == 5
     similarity = schemas[live.SIMILAR]
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.Draft202012Validator(similarity).validate({"query": "*CC*"})
@@ -160,3 +171,22 @@ def test_method_or_transport_failure_cannot_become_a_successful_zero(failure):
     with pytest.raises(type(failure)):
         asyncio.run(live.verify_similarity(call, report, FIELDS))
     assert "L17_cell_similarity" not in report["checks"] and "similarity_status" not in report
+
+
+@pytest.mark.parametrize("name,payload,schemas,info,diagnostic", [
+    ("draw", {"request": {"smiles": "CCO"}}, {"draw": {"type": "object", "required": ["smiles"]}}, None, None),
+    ("draw", {"smiles": "CCO", "extra": True}, {"draw": {"properties": {"smiles": {"type": "string"}}}}, None, "unknown"),
+    ("missing", {}, {}, None, "missing"),
+    ("search", {"request": {"fields": ["MISSING"]}}, {"search": {"properties": {"request": {
+        "properties": {"fields": {"type": "array"}}}}}}, {"fields": [], "polymer_class_codes": []}, "absent"),
+    ("search", {"request": {"polymer_classes": ["MISSING"]}}, {"search": {"properties": {"request": {
+        "properties": {"polymer_classes": {"type": "array"}}}}}}, {"fields": [], "polymer_class_codes": []}, "absent"),
+])
+def test_example_checker_rejects_wrappers_unknown_arguments_and_missing_catalog(monkeypatch, name, payload, schemas, info, diagnostic):
+    monkeypatch.setattr(live, "request_examples", lambda: iter([(name, payload)]))
+    if diagnostic is None:
+        with pytest.raises(jsonschema.ValidationError):
+            live.validate_examples(schemas, info)
+    else:
+        with pytest.raises(live.CheckFailure, match=diagnostic):
+            live.validate_examples(schemas, info)

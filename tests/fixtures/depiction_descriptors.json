@@ -1,0 +1,163 @@
+{
+  "source": "Public Streamable HTTP discovery captured during the Phase 0.2 deployment verification (2026-12-08). Image content and examples below are tested separately with synthetic values.",
+  "tools": [
+    {
+      "name": "draw_chemical_structure",
+      "description": "Draw one valid SMILES as a PNG, using the supplied molecular graph. Returns: A JSON status and one PNG image on success. Errors return only, status. Read-only. Draws the supplied structure without inferring, polymer architecture or database membership.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "smiles": {
+            "type": "string",
+            "description": "One SMILES string. Repeat units with dummy atoms, finite"
+          }
+        },
+        "required": [
+          "smiles"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "render_chemical_structure",
+      "title": "Display chemical structure",
+      "description": "Display the supplied chemical structure in a compatible MCP App. Provide one SMILES; the tool draws that exact input graph. For a PolyOmics search hit use its exact SMILES. For generic PNG retrieval use draw_chemical_structure.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "smiles": {
+            "type": "string",
+            "maxLength": 1024
+          }
+        },
+        "required": [
+          "smiles"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "const": true
+              },
+              "kind": {
+                "const": "chemical_structure_depiction"
+              },
+              "warnings": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "format": {
+                "const": "png"
+              },
+              "mime_type": {
+                "const": "image/png"
+              },
+              "width": {
+                "const": 800
+              },
+              "height": {
+                "const": 400
+              },
+              "input_smiles": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024
+              },
+              "canonical_smiles": {
+                "type": "string",
+                "minLength": 1
+              },
+              "png_sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            },
+            "required": [
+              "ok",
+              "kind",
+              "warnings",
+              "format",
+              "mime_type",
+              "width",
+              "height",
+              "input_smiles",
+              "canonical_smiles",
+              "png_sha256"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "const": false
+              },
+              "kind": {
+                "const": "chemical_structure_depiction"
+              },
+              "warnings": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "error": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "code",
+                  "message",
+                  "details"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "details": {
+                    "type": "object"
+                  }
+                }
+              }
+            },
+            "required": [
+              "ok",
+              "kind",
+              "warnings",
+              "error"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ui": {
+          "resourceUri": "ui://polyomics/chemical-structure-v1.html",
+          "visibility": [
+            "model"
+          ]
+        }
+      }
+    }
+  ]
+}

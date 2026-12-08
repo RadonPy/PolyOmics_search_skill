@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.0 (Unreleased)
+
+- Add small-molecule MD search and structure depiction, including explicit DP filters and host-dependent image routing.
+- Validate small-molecule class cohorts, MCP depiction envelopes, image integrity, resource discovery, and documented examples in the offline suite and manual strict Live workflow.
+- Document host acceptance and verify repeatable standalone and portable packages.
+
 ## 1.7.0 — 2026-11-30
 
 - Add periodic Morgan similarity using a repeat SMILES, a stored trimer or a verified UUID, with shared property and exact structure filters.
